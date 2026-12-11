@@ -74,6 +74,7 @@ private:
 
 	ofstream outputFile;
 	bool switch_ = false; // Set to false for clean Assignment 3 assembly + symbol table output
+	bool hasError = false;
 	vector<Token> Tokens;
 
 	Token currentToken;

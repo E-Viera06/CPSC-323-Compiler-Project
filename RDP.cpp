@@ -11,8 +11,10 @@ void RDP::parse() {
 		currentTokenindex = 0;
 		currentToken = Tokens[0];
 		RAT26F();
-		printInstructions();
-		printSymbolTable();
+		if (!hasError) {
+			printInstructions();
+			printSymbolTable();
+		}
 		outputFile.close();
 	}
 	else {
@@ -35,13 +37,14 @@ void RDP::AdvanceToken() {
 }
 
 void RDP::ErrorMessage(string message) {
+	hasError = true;
 	outputFile << "SYNTAX ERROR: " << message << endl;
 	outputFile << "Invalid Token is " << currentToken.TokenType << " " << currentToken.lexeme << endl;
 }
 
 void RDP::SemanticError(string message) {
+	hasError = true;
 	outputFile << "SEMANTIC ERROR: " << message << endl;
-	exit(1);
 }
 
 // ==========================================

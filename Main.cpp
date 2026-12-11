@@ -29,7 +29,22 @@ int main() {
 	RDP Parser2(Tokens2, "output2.txt");
 	RDP Parser3(Tokens3, "output3.txt");
 
-	Parser1.parse();
-	Parser2.parse();
-	Parser3.parse();
+	try {
+		Parser1.parse();
+	}
+	catch (const std::exception& e) {
+		cout << "An error occurred: " << e.what() << endl;
+	}
+	try {
+		Parser2.parse();
+	}
+	catch (const std::exception& e) {
+		cout << "An error occurred: " << e.what() << endl;
+	}
+	try {
+		Parser3.parse();
+	}
+	catch (const std::exception& e) {
+		cout << "An error occurred: " << e.what() << endl;
+	}
 }

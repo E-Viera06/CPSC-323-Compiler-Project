@@ -1,16 +1,16 @@
+!This is a test case for semantic errors. It contains various semantic errors that should be detected by the compiler!
 @
-integer a, b, x;
+integer a, b;
+boolean ok;
+integer a;
 @
-{
-    get(a);
-    get(b);
-    if (a < b) {
-        x = a + b;
-        put(x);
-    }
-    else {
-        x = b - a;
-        put(x);
-    }
-    fi
+a = 3;
+c = 4;
+ok = true;
+a = a + ok;
+ok = a + b;
+get (undeclaredVar);
+while (a < b) {
+  a = a + 1;
 }
+put (a + b);
