@@ -1,0 +1,67 @@
+Assembly Code Listing
+1     STDIN     
+2     POPM      10000
+3     PUSHI     0
+4     POPM      10001
+5     PUSHI     0
+6     POPM      10003
+7     PUSHI     1
+8     POPM      10005
+9     LABEL     
+10    PUSHM     10001
+11    PUSHM     10000
+12    LES       
+13    JUMPZ     50
+14    STDIN     
+15    POPM      10002
+16    PUSHM     10002
+17    PUSHI     0
+18    NEQ       
+19    JUMPZ     35
+20    PUSHM     10003
+21    PUSHM     10002
+22    PUSHI     2
+23    MUL       
+24    ADD       
+25    POPM      10003
+26    PUSHM     10003
+27    PUSHM     10001
+28    SUB       
+29    POPM      10004
+30    PUSHM     10003
+31    STDOUT    
+32    PUSHM     10004
+33    STDOUT    
+34    JUMP      45
+35    PUSHI     0
+36    PUSHI     1
+37    SUB       
+38    POPM      10002
+39    PUSHM     10003
+40    PUSHM     10002
+41    ADD       
+42    POPM      10003
+43    PUSHM     10002
+44    STDOUT    
+45    PUSHM     10001
+46    PUSHI     1
+47    ADD       
+48    POPM      10001
+49    JUMP      9
+50    PUSHM     10003
+51    PUSHI     0
+52    GEQ       
+53    JUMPZ     56
+54    PUSHM     10003
+55    STDOUT    
+56    PUSHI     0
+57    POPM      10005
+
+Symbol Table
+Identifier     Memory Location     Type           
+max            10000               integer        
+i              10001               integer        
+val            10002               integer        
+sum            10003               integer        
+diff           10004               integer        
+active         10005               boolean        

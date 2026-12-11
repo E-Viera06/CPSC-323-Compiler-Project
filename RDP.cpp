@@ -1,6 +1,9 @@
 #include "RDP.h"
 #include <iostream>
 #include <fstream>
+#include <iomanip>
+#include <cstdlib>
+
 using namespace std;
 
 void RDP::parse() {
@@ -8,16 +11,20 @@ void RDP::parse() {
 		currentTokenindex = 0;
 		currentToken = Tokens[0];
 		RAT26F();
+		printInstructions();
+		printSymbolTable();
+		outputFile.close();
 	}
 	else {
 		outputFile << "No tokens to parse" << endl;
 		outputFile.close();
 	}
-};
+}
 
 void RDP::DisplayCurrentToken() {
-	outputFile << "Token: " << currentToken.TokenType << "     Lexeme: " << currentToken.lexeme;
-	outputFile << endl;
+	if (switch_) {
+		outputFile << "Token: " << currentToken.TokenType << "     Lexeme: " << currentToken.lexeme << endl;
+	}
 }
 
 void RDP::AdvanceToken() {
@@ -25,23 +32,86 @@ void RDP::AdvanceToken() {
 		currentToken = Tokens[currentTokenindex + 1];
 		currentTokenindex++;
 	}
-	else {
-		outputFile << "No more tokens to advance" << endl;
-	}
-};
+}
 
-void RDP::ErrorMessage(string message){
+void RDP::ErrorMessage(string message) {
 	outputFile << "SYNTAX ERROR: " << message << endl;
 	outputFile << "Invalid Token is " << currentToken.TokenType << " " << currentToken.lexeme << endl;
 }
 
-// R1 <Rat26F> -> <Opt Function Definitions>@ <Opt Declaration List> @ <Statement List>
+void RDP::SemanticError(string message) {
+	outputFile << "SEMANTIC ERROR: " << message << endl;
+	exit(1);
+}
+
+// ==========================================
+// Symbol Table & Assembly Helper Procedures
+// ==========================================
+
+int RDP::lookupSymbol(string lexeme) {
+	for (size_t i = 0; i < symbolTable.size(); i++) {
+		if (symbolTable[i].lexeme == lexeme) {
+			return symbolTable[i].address;
+		}
+	}
+	return -1;
+}
+
+string RDP::getSymbolType(string lexeme) {
+	for (size_t i = 0; i < symbolTable.size(); i++) {
+		if (symbolTable[i].lexeme == lexeme) {
+			return symbolTable[i].type;
+		}
+	}
+	return "";
+}
+
+void RDP::insertSymbol(string lexeme, string type) {
+	if (lookupSymbol(lexeme) != -1) {
+		SemanticError("Identifier '" + lexeme + "' is already declared.");
+	}
+	symbolTable.push_back({ lexeme, Memory_address, type });
+	Memory_address++;
+}
+
+void RDP::printSymbolTable() {
+	outputFile << "\nSymbol Table" << endl;
+	outputFile << left << setw(15) << "Identifier" << setw(20) << "Memory Location" << setw(15) << "Type" << endl;
+
+	for (size_t i = 0; i < symbolTable.size(); i++) {
+		outputFile << left << setw(15) << symbolTable[i].lexeme
+			<< setw(20) << symbolTable[i].address
+			<< setw(15) << symbolTable[i].type << endl;
+	}
+}
+
+void RDP::gen_instr(string op, string operand) {
+	if (instr_address >= 1005) {
+		SemanticError("Instruction array capacity exceeded (max 1000 instructions).");
+	}
+	instrTable[instr_address] = { instr_address, op, operand };
+	instr_address++;
+}
+
+void RDP::printInstructions() {
+	outputFile << "Assembly Code Listing" << endl;
+	for (int i = 1; i < instr_address; i++) {
+		outputFile << left << setw(6) << instrTable[i].address
+			<< setw(10) << instrTable[i].op
+			<< instrTable[i].operand << endl;
+	}
+}
+
+// ==========================================
+// Simplified Rat26F Grammar Rules
+// ==========================================
+
+// R1. <Rat26F> -> @ <Opt Declaration List> @ <Statement List>
 void RDP::RAT26F() {
 	DisplayCurrentToken();
 	if (switch_) {
-		outputFile << "<Rat26F> -> <Opt Function Definitions>@ <Opt Declaration List> @ <Statement List>" << endl;
+		outputFile << "<Rat26F> -> @ <Opt Declaration List> @ <Statement List>" << endl;
 	}
-	OPTFunctionDef();
 	if (currentToken.lexeme == "@") {
 		AdvanceToken();
 		OPTDeclarationsList();
@@ -49,148 +119,31 @@ void RDP::RAT26F() {
 			AdvanceToken();
 			StatementList();
 		}
-	}
-};
-
-// R2 <Opt Function Definitions> -> <Function Definitions> | <Empty>
-void RDP::OPTFunctionDef() {
-	DisplayCurrentToken();
-	if (switch_) {
-		outputFile << "<Function Definitions> | <Empty>" << endl;
-	}
-	if (currentToken.lexeme == "function") {
-		FunctionDef();
-	}
-	else {
-	}
-};
-
-// R3 <Function Definitions> -> <Function> <Function Definitions>
-void RDP::FunctionDef() {
-	if (switch_) {
-		outputFile << "<Function> | <Function> <Function Definitions>" << endl;
-	}
-	Function();
-	FunctionDefPrime();
-};
-
-// R3' <Function Definitions Prime> -> <Function Definitions> 
-void RDP::FunctionDefPrime() {
-	if (currentToken.lexeme == "function") {
-		if (switch_) {
-			DisplayCurrentToken();
-			outputFile << "<Function Definitions Prime> -> <Function Definitions>" << endl;
-		}
-		FunctionDef();
-	}
-};
-
-// R4 <Function> -> function <Identifier> ( <Opt Parameter List> ) <Opt Declaration List> <Body>
-void RDP::Function() {
-	if (switch_) {
-		outputFile << "<Function> -> function <Identifier> ( <Opt Parameter List> )" << endl;
-	}
-	if (currentToken.lexeme == "function") {
-		AdvanceToken();
-		DisplayCurrentToken();
-		if (currentToken.TokenType == "Identifier") {
-			AdvanceToken();
-			DisplayCurrentToken();
-			if (currentToken.lexeme == "(") {
-				AdvanceToken();
-				OPTParameterList();
-				if (currentToken.lexeme == ")") {
-					AdvanceToken();
-					OPTDeclarationsList();
-					Body();
-				}
-				else {
-					ErrorMessage("Expected ')'");
-				}
-			}
-			else {
-				ErrorMessage("Expected '(' ");
-			}
-		}
 		else {
-			ErrorMessage("Expected 'function'");
-		}
-	}
-};
-// R5. <Opt Parameter List> -> <Parameter List> | <Empty>
-void RDP::OPTParameterList() {
-	if (switch_) {
-		outputFile << "<Opt Parameter List> -> <Parameter List> | <Empty>" << endl;
-	}
-	if (currentToken.TokenType == "Identifier") {
-		ParameterList();
-	}
-};
-
-// R6. <Parameter List> -> <Parameter> , <Parameter List>
-void RDP::ParameterList() {
-	if (switch_) {
-		outputFile << "<Parameter List> -> <Parameter> , <Parameter List>" << endl;
-	}
-	Parameter();
-	ParameterListPrime();
-};
-
-// R6' <Parameter List Prime> -> <Parameter List>
-void RDP::ParameterListPrime() {
-	DisplayCurrentToken();
-	if (switch_) {
-		outputFile << "<Parameter List Prime> -> <Parameter List>" << endl;
-	}
-	if (currentToken.lexeme == ",") {
-		AdvanceToken();
-		ParameterList();
-	}
-};
-// R7. <Parameter> -> <IDs > <Qualifier>
-void RDP::Parameter() {
-	DisplayCurrentToken();
-	if (switch_) {
-		outputFile << "<Parameter> -> <IDs > <Qualifier>" << endl;
-	}
-	IDs();
-	Qualifier();
-};
-
-// R8. <Qualifier> -> integer | boolean | real
-void RDP::Qualifier() {
-	DisplayCurrentToken();
-	if (switch_) {
-		outputFile << "<Qualifier> -> integer | boolean | real" << endl;
-	}
-	if (currentToken.lexeme == "integer" || currentToken.lexeme == "boolean" || currentToken.lexeme == "real") {
-		AdvanceToken();
-	}
-	else {
-		ErrorMessage("Expected type integer boolean or real");
-	}
-};
-
-// R9. <Body> -> { < Statement List> }
-void RDP::Body() {
-	if (switch_) {
-		outputFile << "<Body> -> { < Statement List> }" << endl;
-	}
-	if (currentToken.lexeme == "{") {
-		AdvanceToken();
-		StatementList();
-		if (currentToken.lexeme == "}") {
-			DisplayCurrentToken();
-			AdvanceToken();
-		}
-		else {
-			ErrorMessage("Expected '{'");
+			ErrorMessage("Expected '@' after declarations");
 		}
 	}
 	else {
-		ErrorMessage("Expected '{' ");
+		ErrorMessage("Expected '@' at start of program");
 	}
-};
+}
+
+// R8. <Qualifier> -> integer | boolean
+string RDP::Qualifier() {
+	DisplayCurrentToken();
+	if (switch_) {
+		outputFile << "<Qualifier> -> integer | boolean" << endl;
+	}
+	if (currentToken.lexeme == "integer" || currentToken.lexeme == "boolean") {
+		string matchedType = currentToken.lexeme;
+		AdvanceToken();
+		return matchedType;
+	}
+	else {
+		ErrorMessage("Expected type integer or boolean");
+		return "";
+	}
+}
 
 // R10. <Opt Declaration List> -> <Declaration List> | <Empty>
 void RDP::OPTDeclarationsList() {
@@ -198,16 +151,16 @@ void RDP::OPTDeclarationsList() {
 	if (switch_) {
 		outputFile << "<Opt Declaration List> -> <Declaration List> | <Empty>" << endl;
 	}
-	if (currentToken.lexeme == "integer" || currentToken.lexeme == "boolean" || currentToken.lexeme == "real") {
+	if (currentToken.lexeme == "integer" || currentToken.lexeme == "boolean") {
 		DeclarationsList();
 	}
-};
+}
 
-// R11. <Declaration List> -> <<Declaration>; <Declaration List>
+// R11. <Declaration List> -> <Declaration>; <Declaration List Prime>
 void RDP::DeclarationsList() {
 	DisplayCurrentToken();
 	if (switch_) {
-		outputFile << "<Declaration List> -> <Declaration>; | <Declaration>; <Declaration List>" << endl;
+		outputFile << "<Declaration List> -> <Declaration>; <Declaration List Prime>" << endl;
 	}
 	Declaration();
 	if (currentToken.lexeme == ";") {
@@ -217,53 +170,66 @@ void RDP::DeclarationsList() {
 	else {
 		ErrorMessage("Expected ';'");
 	}
-};
+}
 
-// 11' <Declaration List Prime> -> <Declaration List>
+// R11'. <Declaration List Prime> -> <Declaration List> | <Empty>
 void RDP::DeclarationsListPrime() {
 	DisplayCurrentToken();
 	if (switch_) {
 		outputFile << "<Declaration List Prime> -> <Declaration List>" << endl;
 	}
-	if (currentToken.lexeme == "integer" || currentToken.lexeme == "boolean" || currentToken.lexeme == "real") {
+	if (currentToken.lexeme == "integer" || currentToken.lexeme == "boolean") {
 		DeclarationsList();
 	}
-};
+}
 
-// R12. <Declaration> -> <Qualifier > <IDs>
+// R12. <Declaration> -> <Qualifier> <IDs>
 void RDP::Declaration() {
 	DisplayCurrentToken();
 	if (switch_) {
-		outputFile << "<Declaration> -> <Qualifier > <IDs>" << endl;
+		outputFile << "<Declaration> -> <Qualifier> <IDs>" << endl;
 	}
-	Qualifier();
-	IDs();
-};
+	string declType = Qualifier();
+	IDs("DECLARE", declType);
+}
 
-// R13. <IDs> :: = <Identifier> 
-void RDP::IDs() {
+// R13. <IDs> -> <Identifier> <IDs Prime>
+void RDP::IDs(string mode, string declType) {
+	DisplayCurrentToken();
 	if (switch_) {
-		outputFile << "<IDs> -> <Identifier> | <Identifier>, <IDs>" << endl;
+		outputFile << "<IDs> -> <Identifier> <IDs'>" << endl;
 	}
 	if (currentToken.TokenType == "Identifier") {
+		if (mode == "DECLARE") {
+			insertSymbol(currentToken.lexeme, declType);
+		}
+		else if (mode == "SCAN") {
+			int addr = lookupSymbol(currentToken.lexeme);
+			if (addr == -1) {
+				SemanticError("Undeclared identifier in get(): " + currentToken.lexeme);
+			}
+			gen_instr("STDIN");
+			gen_instr("POPM", to_string(addr));
+		}
 		AdvanceToken();
-		IDsPrime();
+		IDsPrime(mode, declType);
 	}
 	else {
-		ErrorMessage("Expected identifier in ID list");
+		ErrorMessage("Expected Identifier");
 	}
-};
-// 13' <IDs Prime> -> , <IDs>
-void RDP::IDsPrime() {
+}
+
+// R13'. <IDs Prime> -> , <IDs> | <Empty>
+void RDP::IDsPrime(string mode, string declType) {
 	if (currentToken.lexeme == ",") {
 		DisplayCurrentToken();
 		if (switch_) {
 			outputFile << "<IDs Prime> -> , <IDs>" << endl;
 		}
 		AdvanceToken();
-		IDs();
+		IDs(mode, declType);
 	}
-};
+}
 
 // R14. <Statement List> -> <Statement> <Statement List Prime>
 void RDP::StatementList() {
@@ -272,71 +238,50 @@ void RDP::StatementList() {
 	}
 	Statement();
 	StatementListPrime();
-};
- 
-// R14' <Statement List Prime> -> <Statement List> | <Empty>
-void RDP::StatementListPrime() { 
-	if (currentToken.lexeme == "{" || currentToken.TokenType == "Identifier" || currentToken.lexeme == "if" || currentToken.lexeme == "return"
+}
+
+// R14'. <Statement List Prime> -> <Statement List> | <Empty>
+void RDP::StatementListPrime() {
+	if (currentToken.lexeme == "{" || currentToken.TokenType == "Identifier" || currentToken.lexeme == "if"
 		|| currentToken.lexeme == "put" || currentToken.lexeme == "get" || currentToken.lexeme == "while") {
 		if (switch_) {
 			outputFile << "<Statement List Prime> -> <Statement List>" << endl;
 		}
 		StatementList();
 	}
-	else {
-		// Empty
-	}
-};
- 
-// R15. <Statement> -> <Compound> | <Assign> | <If> | <Return> | <Print> | <Scan> | <While>
+}
+
+// R15. <Statement> -> <Compound> | <Assign> | <If> | <Print> | <Scan> | <While>
 void RDP::Statement() {
 	if (currentToken.lexeme == "{") {
-		if (switch_) {
-			outputFile << "<Statement> -> <Compound>" << endl;
-		}
+		if (switch_) outputFile << "<Statement> -> <Compound>" << endl;
 		Compound();
 	}
 	else if (currentToken.TokenType == "Identifier") {
-		if (switch_) {
-			outputFile << "<Statement> -> <Assign>" << endl;
-		}
+		if (switch_) outputFile << "<Statement> -> <Assign>" << endl;
 		Assign();
 	}
 	else if (currentToken.lexeme == "if") {
-		if (switch_) {
-			outputFile << "<Statement> -> <If>" << endl;
-		}
+		if (switch_) outputFile << "<Statement> -> <If>" << endl;
 		If();
 	}
-	else if (currentToken.lexeme == "return") {
-		if (switch_) {
-			outputFile << "<Statement> -> <Return>" << endl;
-		}
-		Return();
-	}
 	else if (currentToken.lexeme == "put") {
-		if (switch_) {
-			outputFile << "<Statement> -> <Print>" << endl;
-		}
+		if (switch_) outputFile << "<Statement> -> <Print>" << endl;
 		Print();
 	}
 	else if (currentToken.lexeme == "get") {
-		if (switch_) {
-			outputFile << "<Statement> -> <Scan>" << endl;
-		}
+		if (switch_) outputFile << "<Statement> -> <Scan>" << endl;
 		Scan();
 	}
 	else if (currentToken.lexeme == "while") {
-		if (switch_) {
-			outputFile << "<Statement> -> <While>" << endl;
-		}
+		if (switch_) outputFile << "<Statement> -> <While>" << endl;
 		While();
 	}
 	else {
 		ErrorMessage("Invalid statement start");
 	}
-};
- 
+}
+
 // R16. <Compound> -> { <Statement List> }
 void RDP::Compound() {
 	if (switch_) {
@@ -357,20 +302,32 @@ void RDP::Compound() {
 	else {
 		ErrorMessage("Expected '{'");
 	}
-};
- 
+}
+
 // R17. <Assign> -> <Identifier> = <Expression> ;
-void RDP::Assign() { 
+void RDP::Assign() {
 	if (switch_) {
 		outputFile << "<Assign> -> <Identifier> = <Expression> ;" << endl;
 	}
 	if (currentToken.TokenType == "Identifier") {
+		string lhsLexeme = currentToken.lexeme;
+		int addr = lookupSymbol(lhsLexeme);
+		if (addr == -1) {
+			SemanticError("Undeclared identifier in assignment: " + lhsLexeme);
+		}
+		string lhsType = getSymbolType(lhsLexeme);
+
 		DisplayCurrentToken();
 		AdvanceToken();
 		if (currentToken.lexeme == "=") {
 			DisplayCurrentToken();
 			AdvanceToken();
-			Expression();
+			string rhsType = Expression();
+			if (lhsType != rhsType) {
+				SemanticError("Type mismatch in assignment to '" + lhsLexeme + "' (" + lhsType + " = " + rhsType + ")");
+			}
+			gen_instr("POPM", to_string(addr));
+
 			if (currentToken.lexeme == ";") {
 				DisplayCurrentToken();
 				AdvanceToken();
@@ -386,8 +343,9 @@ void RDP::Assign() {
 	else {
 		ErrorMessage("Expected identifier at start of assignment");
 	}
-};
- 
+}
+
+
 // R18. <If> -> if ( <Condition> ) <Statement> <If Prime>
 void RDP::If() {
 	if (switch_) {
@@ -403,8 +361,12 @@ void RDP::If() {
 			if (currentToken.lexeme == ")") {
 				DisplayCurrentToken();
 				AdvanceToken();
+
+				int jumpzAddr = instr_address;
+				gen_instr("JUMPZ", "0"); // Backpatched in IfPrime()
+
 				Statement();
-				IfPrime();
+				IfPrime(jumpzAddr); // <-- FIXED LINE
 			}
 			else {
 				ErrorMessage("Expected ')' after condition");
@@ -414,16 +376,18 @@ void RDP::If() {
 			ErrorMessage("Expected '(' after 'if'");
 		}
 	}
-};
- 
-// R18' <If Prime> -> fi | else <Statement> fi
-void RDP::IfPrime() {
+}
+
+// Helper for R18' with backpatching: <If Prime> -> fi | else <Statement> fi
+// (Update IfPrime signature in RDP.h to: void IfPrime(int jumpzAddr);)
+void RDP::IfPrime(int jumpzAddr) {
 	if (currentToken.lexeme == "fi") {
 		DisplayCurrentToken();
 		if (switch_) {
 			outputFile << "<If Prime> -> fi" << endl;
 		}
 		AdvanceToken();
+		instrTable[jumpzAddr].operand = to_string(instr_address);
 	}
 	else if (currentToken.lexeme == "else") {
 		DisplayCurrentToken();
@@ -431,10 +395,16 @@ void RDP::IfPrime() {
 			outputFile << "<If Prime> -> else <Statement> fi" << endl;
 		}
 		AdvanceToken();
+
+		int jumpEndAddr = instr_address;
+		gen_instr("JUMP", "0");
+		instrTable[jumpzAddr].operand = to_string(instr_address);
+
 		Statement();
 		if (currentToken.lexeme == "fi") {
 			DisplayCurrentToken();
 			AdvanceToken();
+			instrTable[jumpEndAddr].operand = to_string(instr_address);
 		}
 		else {
 			ErrorMessage("Expected 'fi' to close");
@@ -443,47 +413,8 @@ void RDP::IfPrime() {
 	else {
 		ErrorMessage("Expected 'fi' or 'else' in if statement");
 	}
-};
- 
-// R19. <Return> -> return <Return Prime>
-void RDP::Return() {
-	if (switch_) {
-		outputFile << "<Return> -> return <Return Prime>" << endl;
-	}
-	if (currentToken.lexeme == "return") {
-		DisplayCurrentToken();
-		AdvanceToken();
-		ReturnPrime();
-	}
-	else {
-		ErrorMessage("Expected 'return'");
-	}
-};
- 
-// R19' <Return Prime> -> ; | <Expression> ;
-void RDP::ReturnPrime() { 
-	if (currentToken.lexeme == ";") { 
-		DisplayCurrentToken();
-		if (switch_) {
-			outputFile << "<Return Prime> -> ;" << endl;
-		}
-		AdvanceToken();
-	}
-	else {
-		if (switch_) {
-			outputFile << "<Return Prime> -> <Expression> ;" << endl;
-		}
-		Expression();
-		if (currentToken.lexeme == ";") {
-			DisplayCurrentToken();
-			AdvanceToken();
-		}
-		else {
-			ErrorMessage("Expected ';' after return");
-		}
-	}
-};
- 
+}
+
 // R20. <Print> -> put ( <Expression> ) ;
 void RDP::Print() {
 	if (switch_) {
@@ -496,6 +427,7 @@ void RDP::Print() {
 			DisplayCurrentToken();
 			AdvanceToken();
 			Expression();
+			gen_instr("STDOUT");
 			if (currentToken.lexeme == ")") {
 				DisplayCurrentToken();
 				AdvanceToken();
@@ -515,8 +447,8 @@ void RDP::Print() {
 			ErrorMessage("Expected '(' after 'put'");
 		}
 	}
-};
- 
+}
+
 // R21. <Scan> -> get ( <IDs> ) ;
 void RDP::Scan() {
 	if (switch_) {
@@ -528,7 +460,7 @@ void RDP::Scan() {
 		if (currentToken.lexeme == "(") {
 			DisplayCurrentToken();
 			AdvanceToken();
-			IDs();
+			IDs("SCAN");
 			if (currentToken.lexeme == ")") {
 				DisplayCurrentToken();
 				AdvanceToken();
@@ -548,24 +480,35 @@ void RDP::Scan() {
 			ErrorMessage("Expected '(' after 'get'");
 		}
 	}
-};
- 
-// R22. <While> -> while ( <Condition> ) <Statement> 
+}
+
+// R22. <While> -> while ( <Condition> ) <Statement>
 void RDP::While() {
 	if (switch_) {
 		outputFile << "<While> -> while ( <Condition> ) <Statement>" << endl;
 	}
-	if (currentToken.lexeme == "while") { 
+	if (currentToken.lexeme == "while") {
 		DisplayCurrentToken();
 		AdvanceToken();
 		if (currentToken.lexeme == "(") {
 			DisplayCurrentToken();
 			AdvanceToken();
+
+			int loopStartAddr = instr_address;
+			gen_instr("LABEL");
+
 			Condition();
-			if (currentToken.lexeme == ")") { 
+			if (currentToken.lexeme == ")") {
 				DisplayCurrentToken();
 				AdvanceToken();
+
+				int jumpzAddr = instr_address;
+				gen_instr("JUMPZ", "0");
+
 				Statement();
+
+				gen_instr("JUMP", to_string(loopStartAddr));
+				instrTable[jumpzAddr].operand = to_string(instr_address);
 			}
 			else {
 				ErrorMessage("Expected ')' after while condition");
@@ -575,194 +518,209 @@ void RDP::While() {
 			ErrorMessage("Expected '(' after 'while'");
 		}
 	}
-};
+}
 
 // R23. <Condition> -> <Expression> <Relop> <Expression>
 void RDP::Condition() {
-    if (switch_) {
-        outputFile << "<Condition> -> <Expression> <Relop> <Expression>\n";
-    }
-    Expression();
-    Relop();
-    Expression();
+	if (switch_) {
+		outputFile << "<Condition> -> <Expression> <Relop> <Expression>\n";
+	}
+	string leftType = Expression();
+	string op = Relop();
+	string rightType = Expression();
+
+	if (leftType != rightType) {
+		SemanticError("Type mismatch in condition (" + leftType + " " + op + " " + rightType + ")");
+	}
+
+	if (op == "==") gen_instr("EQU");
+	else if (op == "!=") gen_instr("NEQ");
+	else if (op == ">") gen_instr("GRT");
+	else if (op == "<") gen_instr("LES");
+	else if (op == "<=") gen_instr("LEQ");
+	else if (op == ">=") gen_instr("GEQ");
 }
 
 // R24. <Relop> -> == | != | > | < | <= | >=
-void RDP::Relop() {
-
-    if (currentToken.lexeme == "==" || currentToken.lexeme == "!=" || currentToken.lexeme == ">" || currentToken.lexeme == "<" 
-													|| currentToken.lexeme == "<=" || currentToken.lexeme == ">=") {
-        if (switch_) {
-            outputFile << "<Relop> -> " << currentToken.lexeme << "\n";
-        }
-        DisplayCurrentToken();
-        AdvanceToken();
-    }
-    else {
+string RDP::Relop() {
+	if (currentToken.lexeme == "==" || currentToken.lexeme == "!=" || currentToken.lexeme == ">"
+		|| currentToken.lexeme == "<" || currentToken.lexeme == "<=" || currentToken.lexeme == ">=") {
+		string op = currentToken.lexeme;
+		if (switch_) {
+			outputFile << "<Relop> -> " << op << "\n";
+		}
+		DisplayCurrentToken();
+		AdvanceToken();
+		return op;
+	}
+	else {
 		ErrorMessage("Expected relational operator ==, !=, >, <, <=, >=");
-    }
+		return "";
+	}
 }
 
 // R25. <Expression> -> <Term> <Expression Prime>
-void RDP::Expression() {
-    if (switch_) {
-        outputFile << "<Expression> -> <Term> <Expression Prime>\n";
-    }
-    Term();
-    ExpressionPrime();
+string RDP::Expression() {
+	if (switch_) {
+		outputFile << "<Expression> -> <Term> <Expression Prime>\n";
+	}
+	string leftType = Term();
+	return ExpressionPrime(leftType);
 }
 
-// R25' <Expression Prime> -> + <Term> <Expression Prime> | - <Term> <Expression Prime> | <Empty>
-void RDP::ExpressionPrime() {
-    if (currentToken.lexeme == "+") {
-        if (switch_) {
-            outputFile << "<Expression Prime> -> + <Term> <Expression Prime>\n";
-        }
-        DisplayCurrentToken();
-        AdvanceToken();
-        Term();
-        ExpressionPrime();
-    }
-    else if (currentToken.lexeme == "-") {
-        if (switch_) {
-            outputFile << "<Expression Prime> -> - <Term> <Expression Prime>\n";
-        }
-        DisplayCurrentToken();
-        AdvanceToken();
-        Term();
-        ExpressionPrime();
-    }
-    else {
-        if (switch_) {
-            outputFile << "<Expression Prime> -> ε\n";
-        }
-    }
-};
+// R25'. <Expression Prime> -> + <Term> <Expression Prime> | - <Term> <Expression Prime> | <Empty>
+string RDP::ExpressionPrime(string leftType) {
+	if (currentToken.lexeme == "+") {
+		if (switch_) {
+			outputFile << "<Expression Prime> -> + <Term> <Expression Prime>\n";
+		}
+		DisplayCurrentToken();
+		AdvanceToken();
+		string rightType = Term();
+		if (leftType != "integer" || rightType != "integer") {
+			SemanticError("Arithmetic '+' requires integer operands (no booleans or conversions allowed).");
+		}
+		gen_instr("ADD");
+		return ExpressionPrime("integer");
+	}
+	else if (currentToken.lexeme == "-") {
+		if (switch_) {
+			outputFile << "<Expression Prime> -> - <Term> <Expression Prime>\n";
+		}
+		DisplayCurrentToken();
+		AdvanceToken();
+		string rightType = Term();
+		if (leftType != "integer" || rightType != "integer") {
+			SemanticError("Arithmetic '-' requires integer operands (no booleans or conversions allowed).");
+		}
+		gen_instr("SUB");
+		return ExpressionPrime("integer");
+	}
+	else {
+		if (switch_) {
+			outputFile << "<Expression Prime> -> ε\n";
+		}
+		return leftType;
+	}
+}
 
 // R26. <Term> -> <Factor> <Term Prime>
-void RDP::Term() {
-    DisplayCurrentToken();
-    if (switch_) {
-        outputFile << "<Term> -> <Factor> <Term Prime>" << endl;
-    }
-    Factor();
-    TermPrime();
-};
+string RDP::Term() {
+	DisplayCurrentToken();
+	if (switch_) {
+		outputFile << "<Term> -> <Factor> <Term Prime>" << endl;
+	}
+	string leftType = Factor();
+	return TermPrime(leftType);
+}
 
 // R26'. <Term Prime> -> * <Factor> <Term Prime> | / <Factor> <Term Prime> | <Empty>
-void RDP::TermPrime() {
-    if (currentToken.lexeme == "*") {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Term Prime> -> * <Factor> <Term Prime>" << endl;
-        }
-        AdvanceToken();
-        Factor();
-        TermPrime();
-    }
-    else if (currentToken.lexeme == "/") {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Term Prime> -> / <Factor> <Term Prime>" << endl;
-        }
-        AdvanceToken();
-        Factor();
-        TermPrime();
-    } else {
+string RDP::TermPrime(string leftType) {
+	if (currentToken.lexeme == "*") {
+		DisplayCurrentToken();
+		if (switch_) {
+			outputFile << "<Term Prime> -> * <Factor> <Term Prime>" << endl;
+		}
+		AdvanceToken();
+		string rightType = Factor();
+		if (leftType != "integer" || rightType != "integer") {
+			SemanticError("Arithmetic '*' requires integer operands (no booleans or conversions allowed).");
+		}
+		gen_instr("MUL");
+		return TermPrime("integer");
+	}
+	else if (currentToken.lexeme == "/") {
+		DisplayCurrentToken();
+		if (switch_) {
+			outputFile << "<Term Prime> -> / <Factor> <Term Prime>" << endl;
+		}
+		AdvanceToken();
+		string rightType = Factor();
+		if (leftType != "integer" || rightType != "integer") {
+			SemanticError("Arithmetic '/' requires integer operands (no booleans or conversions allowed).");
+		}
+		gen_instr("DIV");
+		return TermPrime("integer");
+	}
+	else {
 		if (switch_) {
 			outputFile << "<Term Prime> -> ε" << endl;
 		}
+		return leftType;
 	}
-};
+}
 
 // R27. <Factor> -> - <Primary> | <Primary>
-void RDP::Factor() {
-    if (currentToken.lexeme == "-") {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Factor> -> - <Primary>" << endl;
-        }
-        AdvanceToken();
-        Primary();
-    }
-    else {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Factor> -> <Primary>" << endl;
-        }
-        Primary();
-    }
-};
+string RDP::Factor() {
+	if (currentToken.lexeme == "-") {
+		DisplayCurrentToken();
+		if (switch_) {
+			outputFile << "<Factor> -> - <Primary>" << endl;
+		}
+		AdvanceToken();
+		gen_instr("PUSHI", "0");
+		string primType = Primary();
+		if (primType != "integer") {
+			SemanticError("Unary '-' requires an integer operand.");
+		}
+		gen_instr("SUB");
+		return "integer";
+	}
+	else {
+		DisplayCurrentToken();
+		if (switch_) {
+			outputFile << "<Factor> -> <Primary>" << endl;
+		}
+		return Primary();
+	}
+}
 
-// R28. <Primary> -> <Identifier> | <Integer> | <Identifier> ( <IDs> ) | ( <Expression> ) | <Real> | true | false
-void RDP::Primary() {
-    if (currentToken.TokenType == "Identifier") {
-        DisplayCurrentToken();
-        AdvanceToken();
+// R28. <Primary> -> <Identifier> | <Integer> | ( <Expression> ) | true | false
+string RDP::Primary() {
+	DisplayCurrentToken();
+	if (switch_) {
+		outputFile << "<Primary> -> <Identifier> | <Integer> | ( <Expression> ) | true | false" << endl;
+	}
 
-        // Check if this identifier is followed by '(' for a function/procedure call
-        if (currentToken.lexeme == "(") {
-            if (switch_) {
-                outputFile << "<Primary> -> <Identifier> ( <IDs> )" << endl;
-            }
-            DisplayCurrentToken();
-            AdvanceToken();
-
-            IDs();
-
-            if (currentToken.lexeme == ")") {
-                DisplayCurrentToken();
-                AdvanceToken();
-            }
-            else {
-				ErrorMessage("Expected ')' in function arguments");
-            }
-        }
-        else {
-            if (switch_) {
-                outputFile << "<Primary> -> <Identifier>" << endl;
-            }
-        }
-    }
-    else if (currentToken.TokenType == "Integer") {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Primary> -> <Integer>" << endl;
-        }
-        AdvanceToken();
-    }
-    else if (currentToken.TokenType == "Real") {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Primary> -> <Real>" << endl;
-        }
-        AdvanceToken();
-    }
-    else if (currentToken.lexeme == "(") {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Primary> -> ( <Expression> )" << endl;
-        }
-        AdvanceToken();
-
-        Expression();
-
-        if (currentToken.lexeme == ")") {
-            DisplayCurrentToken();
-            AdvanceToken();
-        }
-        else {
-			ErrorMessage("Expected ')' after expression");
-        }
-    }
-    else if (currentToken.lexeme == "true" || currentToken.lexeme == "false") {
-        DisplayCurrentToken();
-        if (switch_) {
-            outputFile << "<Primary> -> " << currentToken.lexeme << endl;
-        }
-        AdvanceToken();
-    }
-    else {
-		ErrorMessage("Unexpected token in primary");
-    }
-};
+	if (currentToken.TokenType == "Identifier") {
+		int addr = lookupSymbol(currentToken.lexeme);
+		if (addr == -1) {
+			SemanticError("Undeclared identifier: " + currentToken.lexeme);
+		}
+		string idType = getSymbolType(currentToken.lexeme);
+		gen_instr("PUSHM", to_string(addr));
+		AdvanceToken();
+		return idType;
+	}
+	else if (currentToken.TokenType == "Integer") {
+		gen_instr("PUSHI", currentToken.lexeme);
+		AdvanceToken();
+		return "integer";
+	}
+	else if (currentToken.lexeme == "(") {
+		AdvanceToken();
+		string exprType = Expression();
+		if (currentToken.lexeme == ")") {
+			AdvanceToken();
+			return exprType;
+		}
+		else {
+			ErrorMessage("Expected ')'");
+			return "";
+		}
+	}
+	else if (currentToken.lexeme == "true") {
+		gen_instr("PUSHI", "1");
+		AdvanceToken();
+		return "boolean";
+	}
+	else if (currentToken.lexeme == "false") {
+		gen_instr("PUSHI", "0");
+		AdvanceToken();
+		return "boolean";
+	}
+	else {
+		ErrorMessage("Invalid Primary");
+		return "";
+	}
+}

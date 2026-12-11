@@ -1,9 +1,12 @@
-function addNums(a integer, b integer)
-{return a + b;}
+! this is comment for this sample code for assignment 3 !
 @
-integer num1, num2, total;
+integer i, max, sum; !declarations!
 @
-if (num1 < num2) {
-    total = addNums(num1, num2);
-} !This should generate a syntax error because it is missing fi!
-put(total);
+sum = 0;
+i = 1;
+get (max);
+while (i < max) {
+sum = sum + i;
+i = i + 1;
+}
+put (sum + max);

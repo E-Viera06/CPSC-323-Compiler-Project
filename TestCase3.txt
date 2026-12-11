@@ -1,39 +1,31 @@
-! Test Program with Functions, Declarations, and Statements !
-
-function computeResult(x integer)
+@
+integer max, i, val, sum, diff;
+boolean active;
+@
 {
-    return x * 2;
+    get(max);
+    i = 0;
+    sum = 0;
+    active = true;
+    while (i < max) {
+        get(val);
+        if (val != 0) {
+            sum = sum + (val * 2);
+            diff = sum - i;
+            put(sum);
+            put(diff);
+        }
+        else {
+            val = -1;
+            sum = sum + val;
+            put(val);
+        }
+        fi
+        i = i + 1;
+    }
+    if (sum >= 0) {
+        put(sum);
+    }
+    fi
+    active = false;
 }
-
-@
-! Declaration Section !
-integer a, b, BankAcc_1, BankAcc_2, Two_;
-real ratio;
-boolean CorrectResult, correctResult;
-
-@
-! Statement Section !
-a = 2.00;
-b = 3.00;
-while (a < 10.00) {
-    a = a + b;
-    b = b + 1.00; 
-    ! This is a comment inside the while loop !
-}
-
-BankAcc_1 = 1000.00;
-BankAcc_2 = 2000.00;
-
-if (BankAcc_1 > BankAcc_2) {
-    BankAcc_1 = BankAcc_1 - 100.00;
-    BankAcc_2 = BankAcc_2 + 100.00;
-} else {
-    BankAcc_1 = BankAcc_1 + 100.00;
-    BankAcc_2 = BankAcc_2 - 100.00;
-} fi
-
-Two_ = 2; 
-CorrectResult = false;
-if (Two_ * 2 == 4) {
-    correctResult = true;
-} fi
